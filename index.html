@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tienda</title>
+<meta name="description" content="Tienda online: productos, combos y nuevos ingresos.">
+<meta name="theme-color" content="#25364a" id="metaTheme">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Jost:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="config.js"></script>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#/" aria-label="Ir al inicio"><img id="brandLogo" src="assets/logo-128.png" alt="" width="44" height="44" hidden><span class="brand-name" id="brandName">Tienda</span></a>
+    <label class="search"><span class="sr">Buscar productos</span>
+      <svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+      <input id="q" type="search" placeholder="Buscar productos" autocomplete="off" enterkeyhint="search">
+    </label>
+    <nav class="topnav" aria-label="Secciones" id="topnav"></nav>
+    <button class="iconbtn" id="btnTema" aria-label="Cambiar entre modo claro y oscuro" title="Modo claro / oscuro">🌓</button>
+    <a class="iconbtn" href="#/carrito" aria-label="Abrir carrito" id="topCart"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg><span class="count" id="cartCount" hidden></span></a>
+  </div>
+</header>
+<div id="avisoCerrada" class="aviso" hidden></div>
+<main id="main" tabindex="-1"><div class="wrap"><div class="grid" style="margin-top:20px"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div></div></main>
+<footer class="foot" id="foot"></footer>
+<a class="cartbar" id="cartbar" href="#/carrito" hidden></a>
+<nav class="tabbar" id="tabbar" aria-label="Navegación principal"></nav>
+<div class="layer" id="layer" hidden><div class="scrim" id="scrim"></div><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
