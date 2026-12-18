@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const CFGL = window.TIENDA_CONFIG || {};
-const VER = '1.0.32';
+const VER = '1.0.34';
 /* Una sola app para todos los negocios: cada uno se identifica por su link  (…/?s=<id de su nube de Google>).
    Los datos de cada negocio (carrito, pedidos, usuario, catálogo) se guardan por separado en el celular. */
 const RE_HUB = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.\-]+\/|macros\/)s\/[A-Za-z0-9_-]{15,200}\/exec$/;
@@ -292,15 +292,14 @@ function cardProd(p) {
 }
 function cardCombo(c) {
   const ag = c.s <= 0, q = (cartGet().find(x => x.k === 'c' + c.i) || {}).c || 0, [st, sc] = stockTxt(c.s);
-  const ahorro = c.pl > c.p ? c.pl - c.p : 0;
   const href = ag ? '' : ' href="#/combo/' + c.i + '"';
   const btn = ag ? '<button class="btn-add" disabled>Sin stock</button>' : q > 0
     ? '<div class="step"><button data-dec="c' + c.i + '" aria-label="Quitar uno">' + ic('minus', 18) + '</button><b>' + q + '</b><button data-inc="c' + c.i + '" aria-label="Agregar uno"' + (q >= c.s ? ' disabled' : '') + '>' + ic('plus', 18) + '</button></div>'
     : '<button class="btn-add" data-add="c' + c.i + '">' + ic('bag', 18) + ' Agregar combo</button>';
   return '<article class="card' + (ag ? ' agot' : '') + '"' + (ag ? ' aria-disabled="true"' : '') + '><' + (href ? 'a' : 'div') + ' class="pic"' + href + (ag ? ' tabindex="-1"' : '') + '>' + imgTag((c.im || [])[0], c.n) +
-    '<div class="badges"><span class="badge px">🎁 COMBO</span>' + (ahorro && !ag ? '<span class="badge of">Ahorrás ' + mon(ahorro) + '</span>' : '') + '</div></' + (href ? 'a' : 'div') + '>' +
+    '<div class="badges"><span class="badge px">🎁 COMBO</span></div></' + (href ? 'a' : 'div') + '>' +
     '<div class="info"><h3>' + esc(c.n) + '</h3><span class="cat">' + c.it.map(i => i.c + '× ' + esc(i.n)).join(' + ') + '</span>' +
-    '<div class="precio"><b>' + mon(c.p) + '</b>' + (ahorro ? '<s>' + mon(c.pl) + '</s>' : '') + '</div><span class="stock ' + sc + '">' + st + '</span>' + btn + '</div></article>';
+    '<div class="precio"><b>' + mon(c.p) + '</b></div><span class="stock ' + sc + '">' + st + '</span>' + btn + '</div></article>';
 }
 
 /* ───────── vistas ───────── */
@@ -385,9 +384,9 @@ function vistaProducto(id) {
 function vistaCombo(id) {
   const c = S.C.get(id);
   if (!c) { pintar('<div class="vacio"><div class="big">🤔</div><p>No encontramos ese combo.</p><a class="btn chico" href="#/combos">Ver combos</a></div>'); return; }
-  const ag = c.s <= 0, ah = c.pl > c.p ? c.pl - c.p : 0, [st, sc] = stockTxt(c.s);
+  const ag = c.s <= 0, [st, sc] = stockTxt(c.s);
   pintar('<div class="crumbs"><a href="#/">Inicio</a> › <a href="#/combos">Combos</a></div><div class="det"><div><div class="gal-main">' + imgTag((c.im || [])[0], c.n, false) + '</div></div><div><span class="badge px" style="display:inline-block">🎁 COMBO</span><h1>' + esc(c.n) + '</h1>' +
-    '<div class="precio" style="margin:8px 0"><b>' + mon(c.p) + '</b>' + (ah ? '<s>' + mon(c.pl) + '</s><span class="off">Ahorrás ' + mon(ah) + '</span>' : '') + '</div><p class="stock ' + sc + '">' + st + '</p>' +
+    '<div class="precio" style="margin:8px 0"><b>' + mon(c.p) + '</b></div><p class="stock ' + sc + '">' + st + '</p>' +
     (c.d ? '<div class="box"><p class="desc">' + esc(c.d) + '</p></div>' : '') + '<div class="box"><h4>Incluye</h4>' + c.it.map(i => '<div class="lin"><span>' + i.c + ' × ' + esc(i.n) + '</span></div>').join('') + '</div>' +
     '<div class="box"><button class="btn-add" id="cAdd" ' + (ag ? 'disabled' : '') + '>' + (ag ? 'Sin stock' : ic('bag', 20) + ' Agregar combo al carrito') + '</button></div></div></div>', c.n);
   $('#cAdd').onclick = () => agregar('c' + c.i, '', 1);
@@ -552,16 +551,40 @@ async function refrescarPedidos() {
     if (cambio) LS.set('pedidos', todos); return cambio;
   } catch (e) { return false; }
 }
+/* el cliente puede cancelar solo si todavía no pagó (el script de Google también lo verifica) */
+function puedeCancelar(p) { return !!(CF.cx && ['nuevo', 'reservado'].includes(p.e) && !p.comp); }
+function pedirCancelar(b) {
+  const cod = b.dataset.cancelar, caja = b.parentElement;
+  caja.innerHTML = '<div class="nota-aviso" style="width:100%">¿Seguro que querés cancelar el pedido <b>' + esc(cod) + '</b>? Todavía no pagaste, así que no se cobra nada.</div>' +
+    '<button class="btn chico" data-si="1">Sí, cancelar pedido</button><button class="btn sec2 chico" data-no="1">No, mantenerlo</button><span id="msgCan" style="width:100%;font-size:.85rem"></span>';
+  caja.querySelector('[data-no]').onclick = () => vistaPedidos();
+  caja.querySelector('[data-si]').onclick = async (ev) => {
+    const btn = ev.target, msg = caja.querySelector('#msgCan'), todos = LS.get('pedidos', []), p = todos.find(z => z.c === cod);
+    if (!p) return vistaPedidos();
+    btn.disabled = true; msg.textContent = 'Cancelando…';
+    try {
+      const r = await hub('t_cancelar', { codigo: cod, k4: p.k4 }, 30000);
+      if (!r || !r.ok) throw new Error(r && r.error && r.error !== 'accion' ? r.error : 'No se pudo cancelar desde acá. Escribinos por WhatsApp (botón Consultar).');
+      p.e = 'cancelado'; p.msg = 'Cancelado por el cliente.'; LS.set('pedidos', todos); vistaPedidos(); toast('Pedido cancelado');
+    } catch (e) { msg.innerHTML = '<span style="color:#c0392b">' + esc(e.message) + '</span>'; btn.disabled = false; }
+  };
+}
 function vistaPedidos() {
   const L = LS.get('pedidos', []);
   const html = L.length ? L.map(p => { const e = EST[p.e] || EST.nuevo, ps = pasosDe(p), idx = indice(p);
     return '<div class="pedcard"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Pedido ' + esc(p.c) + '</b><span class="est ' + e[1] + '">' + e[0] + '</span></div><div style="color:var(--apagado);font-size:.85rem">' + new Date(p.ts).toLocaleDateString('es-AR') + ' · ' + mon(p.total) + ' · ' + ({ envio: '🚚 Envío', retiro: '🏬 Retiro', reserva: '📌 Reserva' }[p.tipo] || '') + '</div>' +
       (p.e === 'cancelado' ? '' : '<div class="pasos">' + ps.map((s, i) => '<div class="paso ' + (i < idx || p.e === 'entregado' ? 'hecho' : i === idx ? 'ahora' : '') + '">' + s[1] + '</div>').join('') + '</div>') +
       '<div style="font-size:.88rem">' + (p.items || []).map(esc).join('<br>') + '</div>' + (p.msg ? '<div class="nota-aviso">💬 ' + esc(p.msg) + '</div>' : '') + (p.seg ? '<div class="nota-aviso">📦 Seguimiento: <b>' + esc(p.seg) + '</b></div>' : '') +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + (p.pago === 'transferencia' && ['nuevo', 'pago_informado'].includes(p.e) ? '<a class="btn chico" href="#/listo/' + esc(p.c) + '">' + (p.comp ? '📎 Ver datos / subir otro comprobante' : '📎 Pagar / subir comprobante') + '</a>' : '') + '<a class="btn sec2 chico" target="_blank" rel="noopener" href="' + esc(wa(CF.tel, 'Hola! Consulta por mi pedido ' + p.c)) + '">' + ic('wa', 16) + ' Consultar</a></div></div>'; }).join('')
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + (p.pago === 'transferencia' && ['nuevo', 'pago_informado'].includes(p.e) ? '<a class="btn chico" href="#/listo/' + esc(p.c) + '">' + (p.comp ? '📎 Ver datos / subir otro comprobante' : '📎 Pagar / subir comprobante') + '</a>' : '') + '<a class="btn sec2 chico" target="_blank" rel="noopener" href="' + esc(wa(CF.tel, 'Hola! Consulta por mi pedido ' + p.c)) + '">' + ic('wa', 16) + ' Consultar</a>' +
+      (puedeCancelar(p) ? '<button class="btn sec2 chico" data-cancelar="' + esc(p.c) + '">✖ Cancelar pedido</button>' : '') +
+      (p.e === 'cancelado' ? '<button class="btn sec2 chico" data-quitar="' + esc(p.c) + '">Quitar de mi lista</button>' : '') + '</div>' +
+      (p.e === 'pago_informado' || ['pagado', 'preparando', 'enviado', 'listo_retiro'].includes(p.e) ? '<div style="font-size:.8rem;color:var(--apagado);margin-top:8px">¿Querés cancelarlo? Como ya pagaste, escribinos por WhatsApp (botón Consultar) y lo resolvemos.</div>' : '') +
+      '</div>'; }).join('')
     : '<div class="vacio"><div class="big">📦</div><p>Todavía no hiciste pedidos desde este dispositivo.</p><a class="btn" href="#/">Ir a la tienda</a></div>';
   pintar('<div class="sec"><div class="sec-h"><h2>📦 Mis pedidos</h2><button class="btn chico sec2" id="rPed">Actualizar</button></div>' + html + '<p style="font-size:.82rem;color:var(--apagado);margin-top:10px">Los pedidos se guardan en este dispositivo. El estado se actualiza solo.</p></div>', 'Mis pedidos');
   $('#rPed').onclick = async () => { await refrescarPedidos(); vistaPedidos(); toast('Actualizado'); };
+  $$('[data-cancelar]').forEach(b => b.onclick = () => pedirCancelar(b));
+  $$('[data-quitar]').forEach(b => b.onclick = () => { LS.set('pedidos', LS.get('pedidos', []).filter(z => z.c !== b.dataset.quitar)); vistaPedidos(); toast('Pedido quitado de tu lista'); });
   refrescarPedidos().then(c => { if (c && location.hash === '#/pedidos') vistaPedidos(); });
 }
 
