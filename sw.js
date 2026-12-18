@@ -2,7 +2,7 @@
    · La app (HTML/CSS/JS) se guarda para abrir al instante y sin conexión.
    · Cuando se publica una versión nueva de la tienda, se instala sola y la app se recarga (sin que el cliente haga nada).
    · El catálogo (precios/stock) NO pasa por acá: la app lo pide a la nube y guarda la última copia. */
-const VERSION = 'tienda-1.0.32-202612171628';
+const VERSION = 'tienda-1.0.34-202612181400';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'assets/logo-128.png', 'assets/icon-192.png', 'assets/favicon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => Promise.all(SHELL.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
