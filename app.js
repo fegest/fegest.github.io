@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const CFGL = window.TIENDA_CONFIG || {};
-const VER = '1.0.34';
+const VER = '1.0.37';
 /* Una sola app para todos los negocios: cada uno se identifica por su link  (…/?s=<id de su nube de Google>).
    Los datos de cada negocio (carrito, pedidos, usuario, catálogo) se guardan por separado en el celular. */
 const RE_HUB = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.\-]+\/|macros\/)s\/[A-Za-z0-9_-]{15,200}\/exec$/;
@@ -612,6 +612,7 @@ function vistaCuenta() {
   };
   $('#uAct').onclick = actualizarApp;
   const bi = $('#uInst'); if (bi) bi.onclick = instalarAhora;
+  const bc = $('#uChrome'); if (bc) bc.onclick = () => { try { location.href = urlChrome(); } catch (e) { copiar(location.href); } };
 }
 async function actualizarApp() {
   toast('Buscando actualización…');
@@ -696,23 +697,30 @@ function modoInstalar() {
   if (esIOS) return 'ios';
   return '';
 }
+const esAndroid = /Android/i.test(UA);
+/* [v1.0.37] Abrir ESTE link en Chrome (Android) desde el navegador de Instagram/Facebook/etc. En iPhone no existe forma de forzarlo: se explica el paso. */
+function urlChrome() {
+  return 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end';
+}
 const TXT_INST = {
   nativo: 'Entrá más rápido, sin abrir el navegador y con el ícono en tu pantalla.',
   ios: 'Tocá <b>Compartir</b> (el cuadrado con la flecha ⬆) y elegí <b>«Agregar a pantalla de inicio»</b>.',
-  otraapp: 'Para instalarla, abrí este link en <b>Chrome</b> o <b>Safari</b> (menú ⋮ o ⋯ → «Abrir en el navegador»).'
+  otraapp: esAndroid ? 'Desde acá no se puede instalar. Tocá <b>«Abrir en Chrome»</b> y ahí te aparece «Instalar».'
+    : 'Desde acá no se puede instalar. Tocá <b>⋯</b> (arriba a la derecha) y elegí <b>«Abrir en el navegador»</b> (Safari); ahí podés agregarla a tu pantalla de inicio.'
 };
 function mostrarInstalar() {
   if ($('#instalar')) return;
   const m = modoInstalar(); if (!m) return;
-  if (Date.now() - LS.get('instalar_no', 0) < 7 * 86400000) return;
+  if (Date.now() - LS.get('instalar_no', 0) < (m === 'otraapp' ? 86400000 : 7 * 86400000)) return;     // en navegadores internos se vuelve a ofrecer cada día
   if (/^#\/(pedir|listo)/.test(location.hash)) return;
   const d = document.createElement('div'); d.id = 'instalar'; d.className = 'instalar'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Instalar la app');
   d.innerHTML = '<div class="i-t"><b>📲 Instalá la app de ' + esc(CF.nombre || 'la tienda') + '</b><span>' + TXT_INST[m] + '</span></div><div class="i-b">' +
-    (m === 'nativo' ? '<button class="btn chico" id="iOk">Instalar</button>' : m === 'otraapp' ? '<button class="btn chico" id="iOk">Copiar link</button>' : '') +
+    (m === 'nativo' ? '<button class="btn chico" id="iOk">Instalar</button>' : m === 'otraapp' ? (esAndroid ? '<button class="btn chico" id="iOk">Abrir en Chrome</button><button class="btn sec2 chico" id="iCp">Copiar link</button>' : '<button class="btn chico" id="iOk">Copiar link</button>') : '') +
     '<button class="btn sec2 chico" id="iNo">' + (m === 'ios' ? 'Entendido' : 'Ahora no') + '</button></div>';
   const ref = $('#avisoCerrada'); if (ref) ref.before(d); else document.body.prepend(d);
   $('#iNo').onclick = () => { LS.set('instalar_no', Date.now()); d.remove(); };
-  const ok = $('#iOk'); if (ok) ok.onclick = () => { if (m === 'nativo') instalarAhora(); else copiar(location.href); };
+  const ok = $('#iOk'); if (ok) ok.onclick = () => { if (m === 'nativo') instalarAhora(); else if (m === 'otraapp' && esAndroid) { try { location.href = urlChrome(); } catch (e) { copiar(location.href); } } else copiar(location.href); };
+  const cp = $('#iCp'); if (cp) cp.onclick = () => copiar(location.href);
 }
 async function instalarAhora() {
   if (!evInstalar) return false;
@@ -722,12 +730,26 @@ async function instalarAhora() {
   return true;
 }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); evInstalar = e; setTimeout(mostrarInstalar, 3000); });
-window.addEventListener('appinstalled', () => { evInstalar = null; LS.set('instalada', Date.now()); const b = $('#instalar'); if (b) b.remove(); toast('¡App instalada! 🎉'); });
+/* [v1.0.37] Cuenta de visitas e instalaciones: solo manda un código al azar por celular (sin nombre, teléfono ni nada personal) a la nube DE ESTE negocio. */
+function evtDatos(tipo) {
+  let id = LS.get('did', ''); if (!id) { id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); LS.set('did', id); }
+  const via = /Instagram/i.test(UA) ? 'instagram' : /FBAN|FBAV|FB_IAB/i.test(UA) ? 'facebook' : /TikTok/i.test(UA) ? 'tiktok' : /WhatsApp/i.test(UA) ? 'whatsapp' : enOtraApp ? 'otraapp' : esStandalone() ? 'app' : 'navegador';
+  const so = esIOS ? 'ios' : esAndroid ? 'android' : 'pc';
+  return { e: tipo, id, via, so };
+}
+function evt(tipo) { try { if (TENANT.hub) hub('t_evt', evtDatos(tipo), 8000).catch(() => { }); } catch (e) { /* nunca molesta */ } }
+function contarVisita() {
+  const ahora = Date.now();
+  if (ahora - LS.get('ev_v', 0) > 30 * 60000) { LS.set('ev_v', ahora); evt('visita'); }
+  if (esStandalone() && ahora - LS.get('ev_a', 0) > 20 * 3600000) { LS.set('ev_a', ahora); evt('app'); }
+}
+window.addEventListener('appinstalled', () => { evt('instalada'); evInstalar = null; LS.set('instalada', Date.now()); const b = $('#instalar'); if (b) b.remove(); toast('¡App instalada! 🎉'); });
 function panelInstalar() {
   const m = modoInstalar(), est = 'font-size:.9rem;color:var(--apagado)';
   let cuerpo;
   if (esStandalone()) cuerpo = '<p style="' + est + '">Ya estás usando la app instalada ✔</p>';
   else if (m === 'nativo') cuerpo = '<p style="' + est + '">' + TXT_INST.nativo + '</p><button class="btn full" id="uInst" style="margin-top:8px">📲 Instalar la app</button>';
+  else if (m === 'otraapp' && esAndroid) cuerpo = '<p style="' + est + '">' + TXT_INST[m] + '</p><button class="btn full" id="uChrome" style="margin-top:8px">🌐 Abrir en Chrome</button>';
   else if (m) cuerpo = '<p style="' + est + '">' + TXT_INST[m] + '</p>';
   else cuerpo = '<p style="' + est + '">Desde el menú de tu navegador elegí <b>«Instalar app»</b> o <b>«Agregar a pantalla de inicio»</b>.</p>';
   return '<div class="panel"><h2>📲 Instalar la app</h2>' + cuerpo + '</div>';
@@ -749,6 +771,7 @@ async function iniciar() {
   const cambio = await traerCat(!c);
   if (cambio || !c) ruta(true);
   pintarCarrito();
+  contarVisita();
   setTimeout(mostrarInstalar, 3500);
 }
 async function ciclo() {
